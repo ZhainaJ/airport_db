@@ -1,30 +1,44 @@
-# Business Intelligence Report: Booking Platform Performance & Pricing Anomalies
+# Business Intelligence Report: Booking Platform Performance
 
-## Executive Summary
-This report analyzes transactional data across distribution channels (Mobile App, Website, and Agency Portal) to evaluate revenue generation, calculate pricing standard deviations, and isolate operational anomalies. By evaluating these metrics, we identify high-yield consumer funnels and uncover systemic booking inconsistencies.
+_Source: `queries/02_advanced_analytics.sql` (queries 1, 3, 4) on `database/seed_data.sql`.
+Sample data: 12 bookings, so the figures illustrate the method, not market conclusions._
 
----
+## Executive summary
+The analysis compares three sales channels (Website, Mobile App and Agency Portal) on
+volume, average ticket price and price spread. Cancelled bookings are counted for volume
+but **excluded from revenue and price averages**.
 
-## 1. Distribution Channel Revenue & Margin Analysis
-Based on aggregate transaction data, consumer purchasing behaviors vary significantly depending on the platform used:
+## 1. Channel volume and pricing (query 1)
 
-* **Agency Portal:** Generates the highest single-ticket yield with a premium average ticket price (**$510.00**). This channel represents low-volume but high-margin corporate or bundled bookings.
-* **Website:** Functions as the primary volume driver. While it handles a high number of transactions, it exhibits a wide variance in pricing due to split customer profiles (standard travelers vs. premium selections).
-* **Mobile App:** Demonstrates steady retail booking volumes with a baseline average ticket price of **$350.00**, indicating a highly predictable retail user base.
+| Platform | Bookings | Cancelled | Avg confirmed price |
+|---|---|---|---|
+| Website | 7 | 1 | $412.58 |
+| Mobile App | 3 | 0 | $351.67 |
+| Agency Portal | 2 | 0 | $565.00 |
 
----
+* **Website** is the volume channel: 7 of 12 bookings, and the only cancellation.
+* **Agency Portal** has the highest average ticket ($565), with low volume and high value
+  (corporate or bundled trips).
+* **Mobile App** has the lowest average ticket ($351.67) and the narrowest price range.
 
-## 2. Isolating Pricing Anomalies & Outliers
-To protect bottom-line margins, the system monitors the **Price Spread** (`MAX(price) - MIN(price)`) across all platforms. 
+## 2. Above-benchmark channels (query 3: HAVING + scalar subquery)
+Only channels with at least 2 confirmed bookings **and** an average above the global
+confirmed average ($423.68) pass the filter. Only **Agency Portal** qualifies:
+2 bookings, $1,130 revenue, prices $510–$620, spread $110.
 
-### Metric Breakdown:
-Using custom subqueries that isolate platforms exceeding the global average ticket price, we discovered a vital pricing anomaly within the **Website** channel:
-* **The Anomaly:** A standard ticket was processed through the website engine at a valuation of **$0.00** during a transaction update.
-* **Root-Cause Analysis:** Cross-referencing this anomaly with the `booking` status ledger revealed that the $0.00 entry was tied directly to an immediate ticket **Cancellation**. 
-* **Data Engineering Solution:** Instead of injecting a `NULL` or missing marker into financial records—which risks skewing statistical math—the system updates the baseline transaction balance to exactly `0.00` to maintain calculation safety while signaling a canceled seat.
+## 3. Premium carriers (query 4)
+Both operating airlines average above the global confirmed price: Nuli Air $436.67 and
+Anyn Airways $430.06. Booking 1012 is a connecting itinerary (Nuli + Anyn), so it counts
+toward both carriers.
 
----
+## 4. How cancellations are stored
+An earlier version stored cancelled bookings with `price = 0.00`. That lost the original
+fare and pulled the Website average down to $210, which made a normal cancellation look
+like a "pricing anomaly". Now a cancelled booking keeps its fare, its `status` says it is
+cancelled, and revenue queries filter on `status = 'Confirmed'`. A `CHECK (price >= 0)`
+constraint blocks negative prices.
 
-## 3. Strategic Business Recommendations
-1. **Capitalize on Agency Volume:** Since Agency Portals yield the highest ticket averages, marketing efforts should incentivize third-party platforms to expand corporate booking volumes.
-2. **Implement Pricing Guardrails:** Add database constraints or application-layer validation to ensure that an active status booking cannot drop below a standard minimum cost floor, preventing accidental $0.00 active tickets.
+## 5. Recommendations
+1. **Grow agency volume.** It is the highest-value channel.
+2. **Investigate website cancellations** once enough data exists to compute a cancellation rate per channel.
+3. **Report revenue from confirmed bookings only**, as all the queries now do.
